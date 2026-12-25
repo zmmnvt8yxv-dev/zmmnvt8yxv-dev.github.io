@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=referrer content=no-referrer>
+<title>Tatnall Legacy • Week 17 Auction</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f1e;color:#f3f7ff;font:15px/1.45 system-ui;font-variant-numeric:tabular-nums;--m:#66ecc5;--g:#ffd388;--d:#abbdd5;--line:#26364e}
+main,header,nav{max-width:760px;margin:auto;padding:14px}header,.row,.strip,.tabs{display:flex;align-items:center;gap:9px}header,.row{justify-content:space-between}header{padding-bottom:0}header b,small{letter-spacing:1.6px;font-size:11px;text-transform:uppercase;font-weight:800;color:var(--m)}
+button,input,select,a{font:inherit;color:inherit;border:0;border-radius:11px;padding:11px;background:#20324d;min-height:44px;max-width:100%;text-decoration:none}button,a,select{cursor:pointer;font-weight:700}button:active{transform:scale(.98)}button:disabled{opacity:.43;cursor:default}
+.hot,.on{background:var(--m);color:#062920}.gold{color:var(--g)}.mint{color:var(--m)}p,.sub,summary{color:var(--d);font-size:13px}summary{cursor:pointer;padding:9px 0}
+h1,h2,h3,p{margin:6px 0 12px}h1{font-size:clamp(32px,7vw,50px);letter-spacing:-1.8px;line-height:1.06}h2{font-size:22px;letter-spacing:-.6px}h3{font-size:17px}
+section,details,dialog{background:#101c30;border:1px solid var(--line);border-radius:18px;padding:15px;margin:0 0 12px;overflow-wrap:anywhere}
+.hero{background:radial-gradient(ellipse at 105% -15%,#216260,transparent 65%),#11233b;padding:22px 17px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.grid div{background:#08132399;border-radius:10px;padding:10px 6px;text-align:center;font-size:12px;color:var(--d)}.grid b{display:block;font-size:21px;color:white}
+.line{padding:11px 0;border-bottom:1px solid var(--line)}.line:last-child{border:0}.wide,.pick{width:100%}.strip{overflow:auto;scrollbar-width:none;padding:5px 0}.strip button{flex:none;font-size:13px}.tabs>*{flex:1;padding:10px 5px;font-size:14px}
+nav{position:sticky;top:0;background:#080f1ef5;z-index:2;padding-block:7px}main{padding-top:6px;padding-bottom:80px}
+.pick{display:flex;background:none;padding:8px 0;text-align:left;align-items:center;gap:9px;min-width:0;font-size:14px;font-weight:500}.pick img{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#233752}.pick span{min-width:0;flex:1}.pick em{font-style:normal;text-align:right;font-weight:750;color:var(--m)}.pick i{display:block;font-size:12px;font-style:normal;color:var(--d);font-weight:500}.pick b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog{color:inherit;margin:auto;width:min(500px,96%);max-height:89dvh}dialog::backdrop{background:#020714ce}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#fff2ce;color:#162134;z-index:6;padding:12px;border-radius:12px;width:max-content;max-width:92%}#toast:empty{display:none}
+#auction{position:sticky;top:58px;z-index:1;box-shadow:0 8px 12px #080f1e99;padding:11px;background:#142843}#auction .pick{padding:3px 0}#clock{color:var(--g);white-space:nowrap}.mini{padding:7px;font-size:13px}.money{width:76px}input{font-size:16px;min-width:0}#pool .row{gap:4px}#pool{padding:0 10px}.rank{text-align:left;background:none;width:100%;border-radius:0}.rank span{flex:1;min-width:0}.rank strong{white-space:nowrap}.rank:first-of-type strong{color:var(--g)}
+@media(max-height:600px){#auction{position:static}}
+</style>
+<header><b>Tatnall Legacy &nbsp; / &nbsp; W17</b><a class=mini href="/playoffs/#1389343653058609152/17/0">Playoffs ↗</a></header><nav></nav>
+<main><section class=hero><small>2026 • Finals week</small><h1>The Fifth Quarter</h1>Loading league and player pool…</section></main><dialog></dialog><div id=toast role=status></div>
+<script defer src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin=anonymous></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),league='1389343653058609152',w=17;
+
+const api='https://api.sleeper.app/v1/',base=api+'league/'+league,esp='https://site.api.espn.com/apis/site/v2/sports/football/nfl/';
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=x=>Number.isFinite(x)?x.toFixed(2):'—';
+const get=async url=>{let r=await fetch(url,{signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(45000):undefined,cache:'no-cache'});if(!r.ok)throw Error(r.status);return r.json()};
+
+const stats={},games={},weeks={};let L,players={},owners={},projections={},rosters={},bracket,losers;
+const team=id=>owners[id]||'Team '+id,pts=r=>r.custom_points??r.points,score=s=>Object.entries(L.scoring_settings).reduce((a,[k,v])=>a+(s[k]||0)*v,0);
+const time=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'}).replace(',','');
+const abbrev=t=>({WSH:'WAS',LA:'LAR',JAC:'JAX'}[t]||t);
+const player=id=>players[id]||{},name=id=>player(id).full_name||player(id).last_name||id;
+const game=id=>games[w]?.[abbrev(player(id).team)],state=id=>game(id)?.status.type.state;
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+function fixture(id){
+ let e=game(id);if(!e)return player(id).team?'Schedule unavailable':'No scheduled team';
+ let c=e.competitions[0],me=c.competitors.find(x=>abbrev(x.team.abbreviation)===abbrev(player(id).team)),opp=c.competitors.find(x=>x!==me);
+ let where=(me.homeAway==='home'?'vs ':'@ ')+opp.team.abbreviation;
+ return state(id)==='pre'?esc(time(e.date)+' '+where):esc(where+' · '+me.score+'–'+opp.score+' · '+e.status.type.shortDetail)
+}
+function summary(s){
+ if(!s)return 'Stats pending';
+ let parts=[];
+ if(s.pass_att)parts.push((s.pass_cmp||0)+'/'+s.pass_att+' · '+(s.pass_yd||0)+' pass yd');
+ if(s.rush_att)parts.push(s.rush_att+' car · '+(s.rush_yd||0)+' yd');
+ if(s.rec_tgt||s.rec)parts.push((s.rec||0)+'/'+(s.rec_tgt||s.rec)+' rec · '+(s.rec_yd||0)+' yd');
+ if(s.fga||s.xpa)parts.push((s.fgm||0)+'/'+(s.fga||0)+' FG · '+(s.xpm||0)+'/'+(s.xpa||0)+' XP');
+ if(s.pts_allow!=null||s.yds_allow!=null)parts.push((s.pts_allow||0)+' PA · '+(s.yds_allow||0)+' YA');
+ for(let [k,v] of Object.entries({pass_td:'pass TD',rush_td:'rush TD',rec_td:'rec TD',pass_int:'INT',fum_lost:'lost',sack:'sack',int:'INT',fum_rec:'FR',def_td:'TD',safe:'safety',blk_kick:'block'}))if(s[k])parts.push(s[k]+' '+v);
+ return parts.join(' · ')||'No counting stats'
+}
+function face(id){
+ let p=player(id),def=p.position==='DEF';
+ return '<img class=face loading=lazy alt="" src="https://sleepercdn.com/'+(def?'images/team_logos/nfl/'+id.toLowerCase()+'.png':'content/nfl/players/thumb/'+id+'.jpg')+'" onerror="this.hidden=true;this.style.display=\'none\'">'
+}
+
+const path=location.href.split('#')[0],hash=location.hash.slice(1).split('/'),guest=hash[0]==='join',snapshot=hash[0]==='board',key='tatnall26-room-v1',money=[100,100,90,90,80,80],positions=['QB','RB','WR','TE','K','DEF'],round=n=>Math.round(n*100)/100;
+let slots,pool,S,keys,me=0,page='Room',pos='All',query='',limit=40,view=0,peer,link,network='',clients=new Map(),historyCount=0,toastTimer,detail,liveTime,liveError=false;
+const tell=t=>{clearTimeout(toastTimer);$('#toast').textContent=t;toastTimer=setTimeout(()=>$('#toast').textContent='',4000)};
+const list=p=>{let b=bracket.find(x=>x.p===p);return [b?.t1,b?.t2]};
+function order(practice){
+ let semis=bracket.filter(x=>x.r===2&&!x.p),ids=[...list(3),...list(5),losers[0].t1,losers[0].t2,...list(1)];
+ if(ids.every(Boolean)&&new Set(ids).size===8)return ids;
+ if(practice)return [...semis.map(x=>x.t2),...ids.slice(2,6),...semis.map(x=>x.t1)];
+}
+const label=i=>team(S.ids[i]), total=()=>slots.length*6, done=()=>S.sales.length===total(), buys=i=>S.sales.filter(x=>x[0]===i), left=i=>money[i]-buys(i).reduce((n,x)=>n+x[2],0),maxBid=i=>left(i)-slots.length+buys(i).length+1;
+function lineup(ids){
+ let a=slots.map(()=>null);
+ for(let id of ids){
+ let p=player(id).position,j=slots.findIndex((s,k)=>!a[k]&&s===p);
+ if(j<0&&['RB','WR','TE'].includes(p))j=slots.findIndex((s,k)=>!a[k]&&s==='FLEX');
+ if(j<0)return null;a[j]=id
+ }return a
+}
+const fits=(i,id)=>i>=0&&i<6&&!!lineup([...buys(i).map(x=>x[1]),id]);
+const gameStarted=id=>game(id)&&(state(id)!=='pre'||Date.parse(game(id).date)<=Date.now());
+const locked=id=>!S.practice&&gameStarted(id);
+const rnd=()=>crypto.randomUUID().replaceAll('-','');
+function start(practice){
+ let ids=order(practice);if(!ids)return;
+ keys=money.map(rnd);S={room:rnd(),practice,ids,excluded:[...new Set(ids.slice(6).flatMap(i=>[...rosters[i].players,...(rosters[i].reserve||[]),...(rosters[i].taxi||[])]))],sales:[],turn:0,lot:null,seq:0};
+ me=0;page='Draft';sync();connect()
+}
+function sync(){
+ try{localStorage.setItem(key,JSON.stringify({S,keys}))}catch{tell('Storage unavailable. Keep this page open.')}
+ for(let [c,i] of clients)if(c.open)c.send({S,i});
+ render()
+}
+function rotate(from){for(let n=1;n<=6;n++){let i=(from+n)%6;if(buys(i).length<slots.length){S.turn=i;break}}}
+function settle(){
+ let a=S.lot;if(!a||a.pause||Date.now()<a.end)return false;
+ S.sales.push([a.i,a.id,a.bid,S.turn]);S.lot=null;rotate(S.turn);if(done())page='Scores';sync();return true
+}
+function act(i,x){
+ if(!S||guest||snapshot||!Number.isInteger(i)||i<0||i>5||!x||settle()||done())return false;
+ let a=S.lot;
+ if(x.type==='nom'){
+ if(a||i!==S.turn||!pool.includes(x.id)||S.excluded.includes(x.id)||S.sales.some(y=>y[1]===x.id)||!fits(i,x.id)||locked(x.id))return false;
+ S.lot={id:x.id,bid:1,i,end:Date.now()+20000,num:++S.seq}
+ }else if(x.type==='bid'){
+ if(!a||a.pause||x.num!==a.num||a.i===i||!Number.isInteger(x.bid)||x.bid<=a.bid||x.bid>maxBid(i)||!fits(i,a.id))return false;
+ a.i=i;a.bid=x.bid;a.end=Math.max(a.end,Date.now()+10000)
+ }else return false;
+ sync();return true
+}
+function send(x){
+ if(guest){if(link?.open)link.send(x);else tell('Disconnected • reconnect to bid')}
+ else if(!act(me,x))tell('Unavailable. Check turn, slots and budget.')
+}
+function connect(){
+ if(snapshot||!S&&!guest)return;
+ if(!window.Peer){network='Live connection unavailable • reload to retry';render();return}
+ if(peer){peer.destroy();clients.clear()}
+ network='Connecting…';let p=peer=new Peer(guest?undefined:'tat17-'+S.room);
+ function status(t){if(p!==peer)return;network=t;if(S)render();else main.innerHTML='<section>'+esc(t)+' <button onclick="location.reload()">Retry</button></section>'}
+ p.on('error',e=>status('Connection issue • '+e.type+' • reload to retry'));
+ let retries=0;
+ p.on('disconnected',()=>{if(++retries<=3)setTimeout(()=>{if(p===peer&&!p.destroyed&&p.disconnected)p.reconnect()},2500*retries)});
+ p.on('open',()=>{
+ if(!guest){status('Host online');return}
+ let c=link=p.connect('tat17-'+hash[1],{reliable:true,metadata:{token:hash[2]}});
+ c.on('data',x=>{if(x.error)return tell(x.error);if(!x.S||x.S.room!==hash[1]||!x.S.ids.every(Number.isInteger)||!x.S.sales.every(y=>Number.isInteger(y[2]))||(x.S.lot&&!Number.isInteger(x.S.lot.bid)))return;if(!S)page='Draft';S=x.S;me=x.i;network='Connected';if(done())page='Scores';render()});
+ c.on('close',()=>status('Host disconnected • reload to rejoin'));
+ setTimeout(()=>{if(!S)status('Host unreachable. Ask the host to reopen the room.')},12000)
+ });
+ if(!guest)p.on('connection',c=>{
+ let i=keys.indexOf(c.metadata?.token);
+ c.on('open',()=>{if(i<0){c.close();return}clients.set(c,i);c.send({S,i});render()});
+ c.on('close',()=>{clients.delete(c);render()});
+ c.on('data',x=>{if(clients.has(c)&&!act(i,x))c.send({error:'Bid or pick declined. Check the current lot and your budget.'})})
+ })
+}
+
+const proj=id=>projections[id]?.gp||projections[id]?.pts_half_ppr!=null?score(projections[id]):null;
+function recent(id){return Object.keys(stats).map(Number).filter(n=>n<17&&stats[n][id]?.gp&&(!games[n]?.[abbrev(player(id).team)]||games[n][abbrev(player(id).team)].status.type.completed)).slice(-5).map(n=>[n,score(stats[n][id])])}
+function points(id){let row=Object.values(weeks[17]||{}).find(x=>x.players_points?.[id]!=null);return row?.players_points[id]??(stats[17]?.[id]?score(stats[17][id]):null)}
+function pick(id,note=''){
+ if(!id||id==='0'||!/^[A-Za-z0-9]+$/.test(id))return '<span class=sub>Empty</span>';
+ let p=player(id),r=recent(id),v=avg(r.map(a=>a[1])),live=['in','post'].includes(state(id));
+ return '<button class=pick onclick="showPlayer(\''+id+'\')">'+face(id)+'<span><b>'+esc(name(id))+'</b><i>'+esc([p.position,p.team,p.injury_status,note].filter(Boolean).join(' · '))+'</i><i>'+fixture(id)+'</i>'+(live?'<i>'+esc(summary(stats[17]?.[id]))+'</i>':'')+'</span><em>'+fmt(live?points(id):proj(id))+'<i>'+(live?'Proj '+fmt(proj(id)):'W17 proj')+'</i><i>L'+r.length+' '+fmt(v)+'</i></em></button>'
+}
+const grid=rows=>'<div class=grid>'+rows.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')+'</div>';
+function showPlayer(id){
+ detail=id;let p=player(id),t=abbrev(p.team),e=game(id),s=projections[id],r=recent(id),html='<div class=row><small>'+esc(p.position+' • '+p.team)+'</small><button onclick="modal.close()">Close ×</button></div><h2>'+esc(name(id))+'</h2>'+fixture(id);
+ if(e){
+ let c=e.competitions[0],opp=abbrev(c.competitors.find(x=>abbrev(x.team.abbreviation)!==t).team.abbreviation);
+ let allowed=[],forUs=[],againstUs=[];
+ for(let n=1;n<17;n++){
+ let ev=games[n]?.[opp],our=games[n]?.[t];
+ if(our?.status.type.completed){for(let x of our.competitions[0].competitors)(abbrev(x.team.abbreviation)===t?forUs:againstUs).push(+x.score)}
+ if(!ev?.status.type.completed||!stats[n])continue;
+ let other=abbrev(ev.competitions[0].competitors.find(x=>abbrev(x.team.abbreviation)!==opp).team.abbreviation);
+ let group=pool.filter(j=>player(j).position===p.position&&abbrev(player(j).team)===other&&stats[n][j]?.gp);
+ if(group.length)allowed.push(group.reduce((v,j)=>v+score(stats[n][j]),0))
+ }
+ let a=avg(allowed),pr=proj(id),odds=c.odds?.[0],line=odds?.details?.split(' '),spread=line?.[1]?(abbrev(line[0])===t?-1:1)*Number(line[1]):NaN;
+ let sum=(team,k)=>pool.reduce((v,j)=>v+(abbrev(player(j).team)===team&&projections[j]?.gp?projections[j][k]||0:0),0);
+ let att=sum(t,'pass_att'),runs=sum(t,'rush_att'),pct=att/(att+runs),diff=sum(t,'pass_td')+sum(t,'rush_td')-sum(opp,'pass_td')-sum(opp,'rush_td');
+ let lead=Number.isFinite(spread)?spread:diff*6;
+ html+=grid([['Projection',fmt(pr)],['Last '+r.length,fmt(avg(r.map(x=>x[1])))],[opp+' vs '+p.position,fmt(a)]])+
+ '<p>'+(a!=null&&pr!=null?'Projection is '+fmt(Math.abs(pr-a))+' '+(pr>=a?'above':'below')+' the opposing position average. ':'')+opp+' allowed per game to all '+esc(p.position)+'s combined • '+allowed.length+' games. Approximate, using current team assignments.</p><h3>Week 17 game script</h3>'+
+ '<p>'+esc(c.venue?.fullName||'Venue pending')+' · '+esc(time(e.date))+' ET</p>'+
+ (Number.isFinite(spread)?'<b>'+esc(odds.details)+' · Total '+esc(odds.overUnder??'—')+'</b>':'<b>Outlook from projected offensive touchdowns</b>')+
+ '<p>'+t+' '+(lead>2?'has the edge. A second-half lead could move volume toward rushing and shorten drives for the opponent.':lead< -2?'projects to trail. Expect more dropbacks and short targets if they need to chase points.':'looks competitive with '+opp+'. A close fourth quarter keeps both the run and pass in play.')+'</p>'+
+ (forUs.length?'<p>'+t+' averages '+fmt(avg(forUs))+' points scored and '+fmt(avg(againstUs))+' conceded across '+forUs.length+' completed games.</p>':'')+
+ (att+runs?grid([['Pass attempts',Math.round(att)],['Rush attempts',Math.round(runs)],['Pass share',Math.round(pct*100)+'%']]):'')+
+ '<h3>Player estimate</h3><p>'+esc(pr!=null?summary(s):'Projection pending')+'</p>'+
+ '<p>'+({QB:'Passing volume helps if the game stays close. A big lead could cut late attempts.',RB:'A lead favors carries. If trailing, receiving work becomes more valuable in half PPR.',WR:'A deficit can add targets. An early lead increases reliance on explosive plays.',TE:'Short completions help in catch-up mode. Red-zone targets drive the upside.',K:'Drives stalling inside scoring range help. A large deficit could force fourth-down attempts.',DEF:'A lead forces more opposing dropbacks and creates sack chances. Yards and points allowed can both cost points.'}[p.position])+'</p>'
+ }
+ modal.innerHTML=html+'<h3>Recent games</h3>'+r.reverse().map(([n,v])=>'<div class=line><b>W'+n+' · '+fmt(v)+' pts</b><div class=sub>'+esc(summary(stats[n][id]))+'</div></div>').join('')+'<p>Sleeper stats and projections • Tatnall scoring • ESPN schedule. Estimates may change.</p>';if(!modal.open)modal.showModal();modal.scrollTop=0
+}
+const rules='<details><summary>Rules & scoring</summary><p>Six managers draft 13 starters each. The two finalists keep their Sleeper lineups. Their full rosters are removed when the room is created. No bench. Each manager takes a turn opening at $1. Bidding lasts 20 seconds, with at least 10 seconds after a raise. Keep $1 per empty slot.</p><p>Highest Week 17 score across all eight wins next season’s bonus. A finalist takes $10 or a redrafted team takes $5. Ties go to the commissioner. Results are provisional until stat corrections. This page never changes Sleeper.</p></details>';
+function home(){
+ let ids=!liveError&&order(false);
+ return '<section class=hero><small>Week 17 &nbsp; • &nbsp; Auction</small><h1>The Fifth Quarter</h1><p>Six new lineups. Two finalists. One high score.</p>'+grid([['3rd / 4th','$100'],['5th / 6th','$90'],['7th / 8th','$80']])+'<h3>Win $5 in next year’s auction</h3><p>If a finalist outscores the field, they take $10 instead.</p><button class="wide hot" onclick="start(false)" '+(ids?'':'disabled')+'>'+(ids?'Host official draft':liveError?'Schedule unavailable • reload':'Waiting for the finalists')+'</button><p>'+(ids?'Create one room for the league. This freezes the excluded rosters.':'Sleeper will unlock the official room after the semifinals. Reload to check.')+'</p><button class=wide onclick="start(true)">Try a practice draft →</button><p>Practice uses provisional finalists until the bracket settles.</p></section><section><h3>Starting lineup</h3>'+slots.filter((x,i)=>slots.indexOf(x)===i).map(x=>slots.filter(y=>y===x).length+' '+x).join(' · ')+'<p>Joining a draft? Open the private link from your host.</p></section>'+rules
+}
+function copy(url){navigator.clipboard?.writeText(url).then(()=>tell('Link copied')).catch(()=>prompt('Copy link',url))||prompt('Copy link',url)}
+function boardLink(){
+ let data=[S.practice,S.ids,S.sales.map(x=>x.slice(0,3))];copy(path+'#board/'+btoa(JSON.stringify(data)))
+}
+function room(){
+ return '<section><h2>Draft room</h2>'+(guest?'Your seat • '+esc(label(me)):'<p>Send each manager only their own link. Anyone with it can bid for them. Keep this host tab open and awake. To resume, reopen this page in the same browser. Use one host tab.</p>')+
+ S.ids.map((id,i)=>'<div class="row line"><div><b>'+esc(label(i))+'</b><div class=sub>'+(i<6?'$'+money[i]+' · '+(i<2?'3/4':i<4?'5/6':'7/8')+([...clients.values()].includes(i)?' · online':''):'Championship')+'</div></div>'+(!guest&&i<6?'<button class=mini onclick="copy(path+\'#join/\'+S.room+\'/\'+keys['+i+'])">Copy seat</button>':'')+'</div>').join('')+'</section>'+rules+
+ (!guest?'<section><h3>Host controls</h3><div class=tabs><button onclick="rotate(S.turn);sync()" '+(S.lot||done()?'disabled':'')+'>Skip turn</button><button onclick="undo()" '+(S.lot||!S.sales.length?'disabled':'')+'>Undo sale</button></div><p>Undo changes the draft. Copy a fresh scoreboard after any edits.</p><button class=wide onclick="erase()">Close & erase '+(S.practice?'practice':'official')+' room</button></section>':'')
+}
+function erase(){if(confirm('Erase this room and all its picks from this browser?')){localStorage.removeItem(key);location.reload()}}
+function undo(){if(confirm('Reverse the last sale?')){S.turn=S.sales.pop()[3];sync()}}
+function pause(){let a=S.lot;if(!a||settle())return;if(a.pause){a.end=Date.now()+a.pause;delete a.pause}else a.pause=Math.max(1000,a.end-Date.now());sync()}
+function draft(){
+ if(done())return '<section><h2>All 78 picks are in</h2><button class=hot onclick="go(\'Scores\')">See scores</button></section>';
+ let a=S.lot,can=a&&!a.pause&&me!==a.i&&fits(me,a.id)&&maxBid(me)>a.bid;
+ return (!guest&&!S.sales.length&&!a?'<p>Open <button class=mini onclick="go(\'Room\')">Room</button> for private links. Select a team below to act for it.</p>':'')+'<section id=auction><div class=row>'+(!guest?'<select aria-label="Act for team" style="max-width:60%" onchange="me=+this.value;render()">'+money.map((_,i)=>'<option value='+i+' '+(i===me?'selected':'')+'>'+esc(label(i))+'</option>').join('')+'</select>':'<b>'+esc(label(me))+'</b>')+'<div class=sub>$'+left(me)+' left · Max $'+(buys(me).length===slots.length?0:maxBid(me))+'</div></div>'+
+ (a?pick(a.id)+'<div class=row><b class=mint>$'+a.bid+' · '+esc(label(a.i))+'</b><b id=clock></b>'+(!guest?'<button class=mini onclick="pause()">'+(a.pause?'Resume':'Pause')+'</button>':'')+'</div>'+
+ (can?'<div class=tabs><button class=hot onclick="raise('+(a.bid+1)+')">Bid $'+(a.bid+1)+'</button><input class=money id=amount aria-label="Custom bid" type=number inputmode=numeric placeholder="$"><button onclick="raise(+$(\'#amount\').value)">Raise</button></div>':'<div class=sub>'+(a.pause?'Paused':me===a.i?'You lead':'No eligible slot or insufficient funds')+'</div>'):
+ '<h3 class=gold>Up next · '+esc(label(S.turn))+'</h3><div class=sub>'+(me===S.turn?'Tap + $1 to nominate':guest?'Waiting for nomination':'Select the nominating team above to act for them')+'</div>')+'</section>'+
+ '<div class=row><input class=wide id=q type=search placeholder="Search player or NFL team" value="'+esc(query)+'" oninput="query=this.value;limit=40;drawPool()"></div><div class=strip>'+['All',...positions].map(x=>'<button class="'+(x===pos?'on':'')+'" onclick="pos=\''+x+'\';limit=40;render()">'+x+'</button>').join('')+'</div><section id=pool></section>'
+}
+function raise(bid){send({type:'bid',bid,num:S.lot.num})}
+function drawPool(){
+ if(!$('#pool'))return;
+ let used=new Set([...S.excluded,...S.sales.map(x=>x[1]),S.lot?.id]);
+ let rows=pool.filter(id=>!used.has(id)&&!locked(id)&&(pos==='All'||pos===player(id).position)&&(name(id)+' '+player(id).team).toLowerCase().includes(query.trim().toLowerCase()));
+ $('#pool').innerHTML=rows.slice(0,limit).map(id=>'<div class="line row">'+pick(id)+(!S.lot&&me===S.turn?'<button class="mini hot" style="flex:none" '+(fits(me,id)?'':'disabled')+' onclick="send({type:\'nom\',id:\''+id+'\'})">+ $1</button>':'')+'</div>').join('')+(rows.length>limit?'<button class=wide onclick="limit+=40;drawPool()">Show more</button>':rows.length?'':'<p>No available players match.</p>')
+}
+
+function roster(i){return i<6?lineup(buys(i).map(x=>x[1])):weeks[17]?.[S.ids[i]]?.starters||[]}
+function teams(){
+ let a=roster(view);
+ return '<div class=strip id=scroll>'+S.ids.map((x,i)=>'<button class="'+(view===i?'on':'')+'" onclick="choose('+i+')">'+esc(label(i))+'</button>').join('')+'</div><section><h2>'+esc(label(view))+'</h2>'+(view<6?grid([['Remaining','$'+left(view)],['Drafted',buys(view).length+'/13'],['Budget','$'+money[view]]]):'<p>Championship • Sleeper lineup</p>')+slots.map((s,j)=>'<div class="row line"><small style="width:41px">'+s+'</small>'+pick(a[j],view<6&&a[j]?'$'+buys(view).find(x=>x[1]===a[j])[2]:'')+'</div>').join('')+'<div class=tabs><button onclick="choose((view+7)%8)">← Previous</button><button onclick="choose((view+1)%8)">Next →</button></div></section>'
+}
+function choose(i){view=i;go('Teams')}
+function scores(){
+ let rows=S.ids.map((x,i)=>{
+ let r=weeks[17]?.[x],a=roster(i).filter(id=>id&&id!=='0');
+ return {i,actual:round(i>=6&&r?pts(r):a.reduce((n,id)=>n+(points(id)||0),0)),projected:a.reduce((n,id)=>n+(proj(id)||0),0)}
+ }),started=Object.values(games[17]||{}).some(e=>e.status.type.state!=='pre'),final=Object.keys(games[17]||{}).length===32&&Object.values(games[17]).every(e=>e.status.type.completed);
+ rows.sort((a,b)=>started?b.actual-a.actual:b.projected-a.projected);
+ let top=rows[0],tie=top.actual===rows[1].actual;
+ return '<section class=hero><small>'+(S.practice?'Practice • ':'')+(final?'Games complete':started?'Live standings':'Projected standings')+'</small><h2>'+(!done()?'Draft in progress':!started?'One winner, eight teams':liveError?'Waiting for fresh scores':tie?'Tied at the top':esc(label(top.i))+' · '+(final?'wins':'leads for')+' $'+(top.i<6?5:10))+'</h2><p>'+(liveError?'Data incomplete • retrying. ':liveTime?'Updated '+liveTime+' • ':'')+'Provisional until stat corrections. Tap a team for its lineup.</p>'+(done()?'<button class="wide hot" onclick="boardLink()">Copy scoreboard link</button><p>Fixed draft results with refreshing Week 17 stats. No host needed.</p>':'')+'</section><section>'+rows.map(({i,actual,projected},j)=>'<button class="rank row line" onclick="choose('+i+')">'+(j+1)+'<span>'+esc(label(i))+'<div class=sub>'+(i>=6?'Finalist':'Redraft • '+buys(i).length+'/13')+'</div></span><strong>'+fmt(started?actual:projected)+'<div class=sub>'+(started?'Proj '+fmt(projected):'Projected')+'</div></strong></button>').join('')+'</section>'+rules
+}
+function go(x){page=x;render();window.scrollTo(0,0)}
+function clock(){let a=S?.lot;if($('#clock')&&a)$('#clock').textContent=Math.max(0,Math.ceil((a.pause||a.end-Date.now())/1000))+'s'}
+function render(){
+ if(!S){main.innerHTML=home();return}
+ let input=document.activeElement,focus=input?.id,val=input?.value,start=input?.selectionStart;
+ $('nav').innerHTML='<div class=tabs>'+(snapshot?['Scores','Teams','Picks']:['Draft','Teams','Scores','Picks','Room']).map(x=>'<button class="'+(page===x?'on':'')+'" onclick="go(\''+x+'\')">'+x+'</button>').join('')+'</div>';
+ main.innerHTML='<div class="sub line">'+(S.practice?'<b class=gold>PRACTICE • </b>':'')+esc(network)+' · '+S.sales.length+'/'+total()+' picks'+(historyCount<16?' · History '+historyCount+'/16':'')+'</div>'+
+ (page==='Draft'?draft():page==='Room'?room():page==='Teams'?teams():page==='Scores'?scores():'<section><h2>Sales</h2>'+(S.sales.slice().reverse().map(([i,id,b])=>'<div class=line><b class=gold>$'+b+' · '+esc(label(i))+'</b>'+pick(id)+'</div>').join('')||'No sales yet.')+'</section>');
+ drawPool();clock();if($('#scroll .on'))$('#scroll').scrollLeft=$('#scroll .on').offsetLeft-30;
+ if(['q','amount'].includes(focus)&&$('#'+focus)){let el=$('#'+focus);el.value=val;el.focus({preventScroll:true});if(focus==='q')el.setSelectionRange(start,start)}
+}
+const scoreboard=n=>esp+'scoreboard?dates=2026&seasontype=2&week='+n;
+function fixtures(n,data){let g={};for(let e of data.events)for(let c of e.competitions[0].competitors)g[abbrev(c.team.abbreviation)]=e;games[n]=g}
+const index=(xs,k)=>Object.fromEntries(xs.map(x=>[x[k],x]));
+async function live(){
+ try{
+ let [m,s,g]=await Promise.all([get(base+'/matchups/17'),get(api+'stats/nfl/regular/2026/17'),get(scoreboard(17))]);
+ weeks[17]=index(m,'roster_id');stats[17]=s;fixtures(17,g);liveTime=new Date().toLocaleTimeString();liveError=false
+ }catch{liveError=true}
+}
+async function init(){
+ try{
+ let users,r,p;
+ [L,users,r,bracket,losers,players,p]=await Promise.all([get(base),get(base+'/users'),get(base+'/rosters'),get(base+'/winners_bracket'),get(base+'/losers_bracket'),get(api+'players/nfl'),get(api+'projections/nfl/regular/2026/17').catch(()=>({})),live()]);
+ projections=p;slots=L.roster_positions.filter(x=>x!=='BN');rosters=index(r,'roster_id');
+ for(let x of r){let u=users.find(y=>y.user_id===x.owner_id);owners[x.roster_id]=u?.metadata?.team_name||u?.display_name}
+ pool=Object.keys(players).filter(id=>/^[A-Za-z0-9]+$/.test(id)&&player(id).team&&positions.includes(player(id).position)).sort((a,b)=>(proj(b)??-100)-(proj(a)??-100));
+ if(snapshot){
+ let [practice,ids,sales]=JSON.parse(atob(hash[1]));
+ if(!Array.isArray(ids)||ids.length!==8||!ids.every(Number.isInteger)||sales.length!==total()||!sales.every(([i,id,b])=>Number.isInteger(i)&&i>=0&&i<6&&typeof id==='string'&&/^[A-Za-z0-9]+$/.test(id)&&Number.isInteger(b)))throw Error();
+ S={practice,ids,sales};page='Scores';network='Shared results'
+ }else if(guest){main.innerHTML='<section>Connecting to host…</section>';connect()}
+ else{
+ let saved=JSON.parse(localStorage.getItem(key)||'null');
+ if(saved){S=saved.S;keys=saved.keys;page=done()?'Scores':'Draft';if(!done())connect();else network='Draft complete'}
+ }
+ if(!guest)render()
+ }catch(err){console.error(err);main.innerHTML='<section>Could not load the league or room. <button onclick="location.reload()">Retry</button> <a href="./">Home</a></section>';return}
+ let q=Array.from({length:16},(_,i)=>16-i);
+ await Promise.all(Array.from({length:3},async()=>{while(q.length){
+ let n=q.shift();try{let [s,g]=await Promise.all([get(api+'stats/nfl/regular/2026/'+n),get(scoreboard(n))]);fixtures(n,g);stats[n]=s;historyCount++}catch{}
+ if(S&&(historyCount===5||historyCount===16)){render();if(modal.open)showPlayer(detail)}
+ }}))
+}
+setInterval(()=>{if(S&&!guest&&!snapshot)settle();clock()},250);
+setInterval(async()=>{if(S&&!document.hidden){await live();if(page==='Scores'||page==='Teams')render()}},30000);
+init()
+</script></html>
